@@ -3,20 +3,28 @@ import axios from 'axios'
 import { auth } from './firebase'
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL
-})
-
-api.interceptors.request.use(async (config) => {
-  const user = auth.currentUser
-
-  if (user) {
-    const token = await user.getIdToken()
-    config.headers.Authorization = `Bearer ${token}`
+  baseURL: import.meta.env.VITE_API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json'
   }
-
-  return config
 })
 
+// Ajouter automatiquement le token Firebase
+api.interceptors.request.use(
+  async (config) => {
+    const user = auth.currentUser
+
+    if (user) {
+      const token = await user.getIdToken()
+      config.headers.Authorization = `Bearer ${token}`
+    }
+
+    return config
+  },
+  (error) => Promise.reject(error)
+)
+
+// USERS / ADMIN
 export const getUsers = () =>
   api.get('/admin/users').then((r) => r.data)
 
@@ -29,9 +37,14 @@ export const approveMerchant = (uid) =>
 export const rejectMerchant = (uid) =>
   api.put(`/admin/merchants/${uid}/reject`)
 
+// AUTH
 export const registerUser = (data) =>
   api.post('/auth/register', data).then((r) => r.data)
 
+export const updateProfile = (data) =>
+  api.put('/auth/me', data).then((r) => r.data)
+
+// OFFERS
 export const getOffers = () =>
   api.get('/offers').then((r) => r.data)
 
@@ -44,6 +57,7 @@ export const updateOffer = (id, data) =>
 export const deleteOffer = (id) =>
   api.delete(`/offers/${id}`)
 
+// SURPRISE BASKETS
 export const getSurpriseBaskets = () =>
   api.get('/surprise-baskets').then((r) => r.data)
 
@@ -59,6 +73,7 @@ export const updateSurpriseBasket = (id, data) =>
 export const deleteSurpriseBasket = (id) =>
   api.delete(`/surprise-baskets/${id}`)
 
+// CLASSIC ORDERS
 export const createOrder = (data) =>
   api.post('/orders', data).then((r) => r.data)
 
@@ -71,12 +86,7 @@ export const getMerchantOrders = () =>
 export const updateOrderStatus = (id, status) =>
   api.put(`/orders/${id}/status`, { status })
 
-export const updateProfile = (data) =>
-  api.put('/auth/me', data).then((r) => r.data)
-
-export const getAllOrders = () =>
-  api.get('/admin/orders').then((r) => r.data)
-
+// SURPRISE BASKET ORDERS
 export const createSurpriseBasketOrder = (data) =>
   api.post('/surprise-basket-orders', data).then((r) => r.data)
 
@@ -89,33 +99,33 @@ export const getMerchantSurpriseBasketOrders = () =>
 export const updateSurpriseBasketOrderStatus = (id, status) =>
   api.put(`/surprise-basket-orders/${id}/status`, { status })
 
+// ADMIN ORDERS
+export const getAllOrders = () =>
+  api.get('/admin/orders').then((r) => r.data)
+
+// MERCHANT RADAR
 export const getRadarMerchants = () =>
   api.get('/merchants/radar').then((r) => r.data)
 
-
+// PAYMENTS
 export const initPayment = (orderId, orderType = 'classic') =>
   api.post('/payments/init', { orderId, orderType }).then((r) => r.data)
 
 export const getPaymentStatus = (orderId, orderType = 'classic') =>
-  api
-    .get(`/payments/${orderId}/status`, {
-      params: { orderType }
-    })
-    .then((r) => r.data)
+  api.get(`/payments/${orderId}/status`, {
+    params: { orderType }
+  }).then((r) => r.data)
 
-
-
-
+// QR CODE
 export const getOrderQr = (orderId, orderType = 'classic') =>
-  api
-    .get(`/qr/${orderId}`, {
-      params: { orderType }
-    })
-    .then((r) => r.data)
+  api.get(`/qr/${orderId}`, {
+    params: { orderType }
+  }).then((r) => r.data)
 
 export const validateQr = (token) =>
-  api.post('/qr/validate', { token }).then((r) => r.data)
+  api.post('/qr/validate', { token }).then((response) => response.data);
 
+// NOTIFICATIONS
 export const getNotifications = () =>
   api.get('/notifications').then((r) => r.data)
 
@@ -127,4 +137,5 @@ export const markAllNotificationsRead = () =>
 
 export const saveFcmToken = (fcmToken) =>
   api.post('/notifications/token', { fcmToken }).then((r) => r.data)
+
 export default api

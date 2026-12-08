@@ -1,12 +1,6 @@
-
 const crypto = require('crypto');
 
 const secret = () => {
-  console.log(
-    '[QR DEBUG] JWT_SECRET disponible :',
-    Boolean(process.env.JWT_SECRET)
-  );
-
   if (!process.env.JWT_SECRET) {
     throw new Error('JWT_SECRET manquant dans .env');
   }
@@ -14,11 +8,13 @@ const secret = () => {
   return process.env.JWT_SECRET;
 };
 
+// Signature raccourcie (24 caractères) : un QR Code moins dense se scanne beaucoup mieux
 const sign = (orderId, orderType) =>
   crypto
     .createHmac('sha256', secret())
     .update(`${orderType}:${orderId}`)
-    .digest('hex');
+    .digest('hex')
+    .slice(0, 24);
 
 function createToken(orderId, orderType = 'classic') {
   return `${orderType}.${orderId}.${sign(orderId, orderType)}`;
@@ -60,8 +56,9 @@ async function generateOrderQr(orderId, orderType = 'classic') {
   const token = createToken(orderId, orderType);
 
   const qrImage = await QRCode.toDataURL(token, {
-    errorCorrectionLevel: 'H',
-    width: 300,
+    errorCorrectionLevel: 'M',
+    width: 400,
+    margin: 2,
   });
 
   return { token, qrImage };

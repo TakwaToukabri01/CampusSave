@@ -1,16 +1,15 @@
-
 require('dotenv').config({
   path: require('path').resolve(__dirname, '../.env'),
 });
 
-const { db, firebaseConfigured } = require('../src/config/firebase');
+const { db, auth, firebaseConfigured } = require('../src/config/firebase');
 
 const {
   GeoPoint,
   FieldValue,
 } = require('firebase-admin/firestore');
 
-if (!firebaseConfigured || !db) {
+if (!firebaseConfigured || !db || !auth) {
   console.error(
     'Firebase est désactivé. Vérifie FIREBASE_ENABLED=true dans backend/.env'
   );
@@ -18,12 +17,10 @@ if (!firebaseConfigured || !db) {
 }
 
 const DEMO_MERCHANTS = [
-
-  // ==========================================
-  // COMMERÇANT 1 : CAFÉ CHEZ NOUS
-  // ==========================================
   {
     uid: 'seed_cafe_chez_nous_001',
+    demoEmail: 'cafe.chez.nous@campussave.demo',
+    demoPassword: 'ChezNous2026!',
     businessName: 'Café Chez Nous',
     description: 'Cafétéria située à proximité de l’ESSECT.',
     address: 'Avenue Ali Trad, Tunis',
@@ -170,12 +167,10 @@ const DEMO_MERCHANTS = [
       },
     ],
   },
-
-  // ==========================================
-  // COMMERÇANT 2 : CAFÉ VIRAGE
-  // ==========================================
-  {
+    {
     uid: 'seed_cafe_virage_001',
+    demoEmail: 'cafe.virage@campussave.demo',
+    demoPassword: 'Virage2026!',
     businessName: 'Café Virage',
     description: 'Café proposant des boissons gourmandes et une sélection de restauration rapide.',
     address: 'Tunis',
@@ -216,7 +211,7 @@ const DEMO_MERCHANTS = [
         originalPrice: 3.5,
         quantity: 8,
         category: 'cafeteria',
-        imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQZCc_BN-VyXtsNt7PxhBw0E_iRhTTUx0BUip2QZ-0oAw&s=10',
+        imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQZCc-BN-VyXtsNt7PxhBw0E_iRhTTUx0BUip2QZ-0oAw&s=10',
         pickupStart: '08:00',
         pickupEnd: '18:00',
       },
@@ -286,11 +281,10 @@ const DEMO_MERCHANTS = [
     ],
   },
 
-  // ==========================================
-  // COMMERÇANT 3 : GHARBI HENDA
-  // ==========================================
   {
     uid: 'seed_gharbi_henda_001',
+    demoEmail: 'gharbi.henda@campussave.demo',
+    demoPassword: 'Gharbi2026!',
     businessName: 'Gharbi Henda',
     description: 'Restaurant brunch proposant des petits-déjeuners gourmands, des plats salés et des boissons fraîches.',
     address: 'Tunis',
@@ -396,308 +390,446 @@ const DEMO_MERCHANTS = [
         pickupEnd: '17:00',
       },
     ],
-
-    surpriseBaskets: [
+        surpriseBaskets: [
       {
-        id: 'brunch-sucre',
+        id: 'brunch-sweet',
         title: 'Panier Brunch Sucré',
-        description: 'Un assortiment surprise de pancakes, douceurs et boisson.',
-        originalPrice: 14,
-        discountedPrice: 8,
-        quantity: 6,
-        category: 'restaurant',
-        imageUrl: 'https://images.unsplash.com/photo-1528207776546-365bb710ee93?auto=format&fit=crop&w=800&q=80',
-        pickupStart: '10:00',
-        pickupEnd: '14:00',
-      },
-      {
-        id: 'brunch-sale',
-        title: 'Panier Brunch Salé',
-        description: 'Un assortiment surprise de préparations salées et de boisson.',
+        description: 'Assortiment surprise de pancakes, french toast et douceurs.',
         originalPrice: 16,
         discountedPrice: 9,
-        quantity: 6,
+        quantity: 5,
+        category: 'patisserie',
+        imageUrl: 'https://images.unsplash.com/photo-1528207776546-365bb710ee93?auto=format&fit=crop&w=800&q=80',
+        pickupStart: '14:00',
+        pickupEnd: '17:00',
+      },
+      {
+        id: 'brunch-salty',
+        title: 'Panier Brunch Salé',
+        description: 'Assortiment surprise de sandwichs et de préparations salées.',
+        originalPrice: 18,
+        discountedPrice: 10,
+        quantity: 5,
         category: 'restaurant',
         imageUrl: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=800&q=80',
-        pickupStart: '11:00',
-        pickupEnd: '15:00',
+        pickupStart: '12:00',
+        pickupEnd: '16:00',
       },
     ],
   },
 
-  // ==========================================
-  // COMMERÇANT 4 : MALFOUF DEVANT ESSECT
-  // ==========================================
   {
     uid: 'seed_malfouf_essect_001',
+    demoEmail: 'malfouf.essect@campussave.demo',
+    demoPassword: 'Malfouf2026!',
     businessName: 'Malfouf devant ESSECT',
-    description: 'Vendeur de Malfouf situé devant l’entrée principale de l’ESSECT.',
-    address: 'Devant l’entrée principale de l’ESSECT, Tunis',
+    description: 'Point de restauration rapide situé devant ESSECT.',
+    address: 'Devant ESSECT, Tunis',
     category: 'restaurant',
     latitude: 36.7871383,
     longitude: 10.1745793,
 
     offers: [
       {
-        id: 'malfouf-thon',
-        title: 'Malfouf au thon',
-        description: 'Malfouf traditionnel garni de thon et de légumes.',
+        id: 'malfouf-classique',
+        title: 'Malfouf classique',
+        description: 'Malfouf traditionnel préparé avec une garniture savoureuse.',
         price: 4,
         originalPrice: 5,
         quantity: 10,
         category: 'restaurant',
-        imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRnhVQyMbvdc48NIHGJ5VAOUNTcw4IQHwAtXMm_8_Zs_A&s=10',
-        pickupStart: '10:00',
-        pickupEnd: '16:00',
-      },
-      {
-        id: 'malfouf-escalope',
-        title: 'Malfouf escalope',
-        description: 'Malfouf garni d’escalope et de légumes.',
-        price: 5,
-        originalPrice: 6,
-        quantity: 8,
-        category: 'restaurant',
-        imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ4uaz8vEFJ2mpA5_77xN-2hdYSHr1xEvtZW1NFS3LzzzcYMeEU99JlBlM&s=10',
-        pickupStart: '10:00',
-        pickupEnd: '16:00',
-      },
-      {
-        id: 'malfouf-jambon-fromage',
-        title: 'Malfouf jambon-fromage',
-        description: 'Malfouf gourmand garni de jambon et de fromage.',
-        price: 4.5,
-        originalPrice: 5.5,
-        quantity: 8,
-        category: 'restaurant',
-        imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS-4_PPejAeEcbCovOwrfs9kiytL9wNgT_0lOhvJulY2bH_S8ZG8b05qU4&s=10',
-        pickupStart: '10:00',
-        pickupEnd: '16:00',
+        imageUrl: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=800&q=80',
+        pickupStart: '11:00',
+        pickupEnd: '17:00',
       },
       {
         id: 'malfouf-fromage',
         title: 'Malfouf fromage',
-        description: 'Malfouf chaud garni de fromage fondant.',
-        price: 3.5,
-        originalPrice: 4.5,
-        quantity: 10,
+        description: 'Malfouf garni de fromage fondant.',
+        price: 4.5,
+        originalPrice: 5.5,
+        quantity: 8,
         category: 'restaurant',
-        imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ7k6u0wtjztxDoT8Ms6mUKgYL5rJKWjkQfBxFEYo9ZFA&s=10',
+        imageUrl: 'https://images.unsplash.com/photo-1579751626657-72bc17010498?auto=format&fit=crop&w=800&q=80',
+        pickupStart: '11:00',
+        pickupEnd: '17:00',
+      },
+      {
+        id: 'malfouf-thon',
+        title: 'Malfouf thon',
+        description: 'Malfouf garni de thon et d’ingrédients frais.',
+        price: 5,
+        originalPrice: 6,
+        quantity: 8,
+        category: 'restaurant',
+        imageUrl: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=800&q=80',
+        pickupStart: '11:00',
+        pickupEnd: '17:00',
+      },
+      {
+        id: 'fricassé',
+        title: 'Fricassé tunisien',
+        description: 'Fricassé traditionnel tunisien, idéal pour une pause rapide.',
+        price: 3,
+        originalPrice: 4,
+        quantity: 12,
+        category: 'restaurant',
+        imageUrl: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=800&q=80',
         pickupStart: '10:00',
-        pickupEnd: '16:00',
+        pickupEnd: '17:00',
       },
     ],
 
     surpriseBaskets: [
       {
-        id: 'malfouf-mixte',
-        title: 'Panier Malfouf Mixte',
-        description: 'Un assortiment surprise de malfouf au thon et au fromage.',
-        originalPrice: 9,
-        discountedPrice: 5.5,
-        quantity: 8,
-        category: 'restaurant',
-        imageUrl: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=800&q=80',
-        pickupStart: '12:00',
-        pickupEnd: '16:00',
-      },
-      {
-        id: 'malfouf-gourmand',
-        title: 'Panier Malfouf Gourmand',
-        description: 'Un assortiment surprise de malfouf et de préparations salées.',
-        originalPrice: 12,
-        discountedPrice: 7,
+        id: 'panier-malouf',
+        title: 'Panier Malfouf',
+        description: 'Assortiment surprise de malfouf et de spécialités salées.',
+        originalPrice: 10,
+        discountedPrice: 5,
         quantity: 6,
         category: 'restaurant',
-        imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ7k6u0wtjztxDoT8Ms6mUKgYL5rJKWjkQfBxFEYo9ZFA&s=10',
-        pickupStart: '12:00',
-        pickupEnd: '16:00',
+        imageUrl: 'https://images.unsplash.com/photo-1579751626657-72bc17010498?auto=format&fit=crop&w=800&q=80',
+        pickupStart: '15:00',
+        pickupEnd: '17:00',
+      },
+      {
+        id: 'panier-snack',
+        title: 'Panier Snack Tunisien',
+        description: 'Sélection surprise de snacks tunisiens disponibles en fin de journée.',
+        originalPrice: 9,
+        discountedPrice: 4.5,
+        quantity: 6,
+        category: 'restaurant',
+        imageUrl: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=800&q=80',
+        pickupStart: '15:00',
+        pickupEnd: '17:00',
       },
     ],
   },
 ];
+async function ensureDemoAuthUser(merchant) {
+  let userRecord;
 
-// ==========================================
-// IMPORTATION ET SYNCHRONISATION SÉCURISÉE
-// ==========================================
+  try {
+    userRecord = await auth.getUser(merchant.uid);
 
-const importData = async () => {
-  const plannedDocuments = [];
-
-  for (const merchant of DEMO_MERCHANTS) {
-    const {
-      latitude,
-      longitude,
-      offers,
-      surpriseBaskets,
-      ...merchantFields
-    } = merchant;
-
-    const merchantRef = db.collection('merchants').doc(merchant.uid);
-
-    plannedDocuments.push({
-      ref: merchantRef,
-      label: `Commerçant ${merchant.businessName}`,
-      type: 'merchant',
-      data: {
-        ...merchantFields,
-        uid: merchant.uid,
-        approvalStatus: 'approved',
-        location: new GeoPoint(latitude, longitude),
-        demoSeed: true,
-      },
-    });
-
-    // Préparer les offres classiques
-    for (const offer of offers || []) {
-      const { id, ...offerFields } = offer;
-
-      const offerRef = db.collection('offers').doc(
-        `${merchant.uid}_${id}`
-      );
-
-      plannedDocuments.push({
-        ref: offerRef,
-        label: `Offre ${offer.title}`,
-        type: 'offer',
-        data: {
-          ...offerFields,
-          merchantId: merchant.uid,
-          businessName: merchant.businessName,
-          status: 'approved',
-          isAvailable: offer.quantity > 0,
-          demoSeed: true,
-        },
-      });
-    }
-
-    // Préparer les paniers surprises
-    for (const basket of surpriseBaskets || []) {
-      const { id, ...basketFields } = basket;
-
-      const basketRef = db.collection('surpriseBaskets').doc(
-        `${merchant.uid}_${id}`
-      );
-
-      plannedDocuments.push({
-        ref: basketRef,
-        label: `Panier surprise ${basket.title}`,
-        type: 'basket',
-        data: {
-          ...basketFields,
-          merchantId: merchant.uid,
-          businessName: merchant.businessName,
-          remainingQuantity: basket.quantity,
-          status: 'active',
-          demoSeed: true,
-        },
-      });
-    }
-  }
-
-  // Vérifier tous les documents avant toute écriture
-  const existingDocuments = await Promise.all(
-    plannedDocuments.map(async (item) => ({
-      ...item,
-      snapshot: await item.ref.get(),
-    }))
-  );
-
-  // Protéger les données réelles
-  for (const item of existingDocuments) {
     if (
-      item.snapshot.exists &&
-      item.snapshot.data().demoSeed !== true
+      userRecord.email &&
+      userRecord.email.toLowerCase() !== merchant.demoEmail.toLowerCase()
     ) {
       throw new Error(
-        `${item.label} : identifiant déjà utilisé par une donnée réelle. Aucune écriture effectuée.`
+        `L'UID ${merchant.uid} est déjà associé à ${userRecord.email}`
       );
     }
+
+    userRecord = await auth.updateUser(merchant.uid, {
+      email: merchant.demoEmail,
+      password: merchant.demoPassword,
+      displayName: merchant.businessName,
+      emailVerified: true,
+      disabled: false,
+    });
+
+    console.log(`Compte Auth mis à jour : ${merchant.demoEmail}`);
+  } catch (error) {
+    if (error.code !== 'auth/user-not-found') {
+      throw error;
+    }
+
+    let existingEmailUser;
+
+    try {
+      existingEmailUser = await auth.getUserByEmail(merchant.demoEmail);
+    } catch (emailError) {
+      if (emailError.code !== 'auth/user-not-found') {
+        throw emailError;
+      }
+    }
+
+    if (existingEmailUser) {
+      throw new Error(
+        `L'adresse ${merchant.demoEmail} est déjà associée à un autre UID Firebase (${existingEmailUser.uid}).`
+      );
+    }
+
+    userRecord = await auth.createUser({
+      uid: merchant.uid,
+      email: merchant.demoEmail,
+      password: merchant.demoPassword,
+      displayName: merchant.businessName,
+      emailVerified: true,
+      disabled: false,
+    });
+
+    console.log(`Compte Auth créé : ${merchant.demoEmail}`);
+  }
+
+  return userRecord;
+}
+
+async function seedMerchant(merchant) {
+  console.log(`\nTraitement de ${merchant.businessName}...`);
+
+  await ensureDemoAuthUser(merchant);
+
+  const merchantRef = db.collection('merchants').doc(merchant.uid);
+  const userRef = db.collection('users').doc(merchant.uid);
+
+  const merchantSnapshot = await merchantRef.get();
+
+  if (
+    merchantSnapshot.exists &&
+    merchantSnapshot.data().demoSeed !== true
+  ) {
+    throw new Error(
+      `Le document merchants/${merchant.uid} existe et n'est pas identifié comme seed démo.`
+    );
+  }
+
+  const userSnapshot = await userRef.get();
+
+  if (
+    userSnapshot.exists &&
+    userSnapshot.data().demoSeed !== true
+  ) {
+    throw new Error(
+      `Le document users/${merchant.uid} existe et n'est pas identifié comme seed démo.`
+    );
   }
 
   const batch = db.batch();
+  const timestamp = FieldValue.serverTimestamp();
 
-  let createdCount = 0;
-  let updatedCount = 0;
+  const merchantData = {
+    uid: merchant.uid,
+    email: merchant.demoEmail,
+    businessName: merchant.businessName,
+    description: merchant.description,
+    address: merchant.address,
+    phone: merchant.phone || '',
+    category: merchant.category,
+    location: new GeoPoint(
+      merchant.latitude,
+      merchant.longitude
+    ),
+    latitude: merchant.latitude,
+    longitude: merchant.longitude,
+    role: 'merchant',
+    status: 'active',
+    approvalStatus: 'approved',
+    isApproved: true,
+    approved: true,
+    demoSeed: true,
+    isDemo: true,
+    updatedAt: timestamp,
+  };
 
-  // Créer ou mettre à jour les documents
-  for (const item of existingDocuments) {
-    if (!item.snapshot.exists) {
-      batch.create(item.ref, {
-        ...item.data,
-        createdAt: FieldValue.serverTimestamp(),
-      });
+  if (!merchantSnapshot.exists) {
+    merchantData.createdAt = timestamp;
+  }
 
-      createdCount++;
-      continue;
+  batch.set(merchantRef, merchantData, { merge: true });
+
+  const userData = {
+    uid: merchant.uid,
+    email: merchant.demoEmail,
+    name: merchant.businessName,
+    displayName: merchant.businessName,
+    businessName: merchant.businessName,
+    role: 'merchant',
+    status: 'active',
+    approvalStatus: 'approved',
+    isApproved: true,
+    demoSeed: true,
+    isDemo: true,
+    updatedAt: timestamp,
+  };
+
+  if (!userSnapshot.exists) {
+    userData.createdAt = timestamp;
+  }
+
+  batch.set(userRef, userData, { merge: true });
+
+  let offersCount = 0;
+  let basketsCount = 0;
+
+  for (const offer of merchant.offers) {
+    const offerRef = db
+      .collection('offers')
+      .doc(`${merchant.uid}_${offer.id}`);
+
+    const existingOffer = await offerRef.get();
+
+    if (
+      existingOffer.exists &&
+      existingOffer.data().demoSeed !== true
+    ) {
+      throw new Error(
+        `L'offre ${offerRef.id} existe et n'est pas identifiée comme seed démo.`
+      );
     }
 
-    const existingData = item.snapshot.data();
+    const existingData = existingOffer.exists
+      ? existingOffer.data()
+      : {};
 
-    const updatedData = {
-      ...item.data,
-      createdAt: existingData.createdAt || FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
+    const offerData = {
+      ...offer,
+      merchantId: merchant.uid,
+      merchantUid: merchant.uid,
+      merchantName: merchant.businessName,
+      businessName: merchant.businessName,
+      isAvailable: true,
+      available: true,
+      status: 'active',
+      approvalStatus: 'approved',
+      isApproved: true,
+      demoSeed: true,
+      isDemo: true,
+      updatedAt: timestamp,
     };
 
-    // Préserver le stock des offres classiques
-    if (item.type === 'offer') {
-      updatedData.quantity =
-        existingData.quantity ?? item.data.quantity;
-
-      updatedData.isAvailable =
-        existingData.isAvailable ?? item.data.isAvailable;
+    if (!existingOffer.exists) {
+      offerData.createdAt = timestamp;
     }
 
-    // Préserver le stock et les réservations des paniers surprises
-    if (item.type === 'basket') {
-      updatedData.quantity =
-        existingData.quantity ?? item.data.quantity;
-
-      updatedData.remainingQuantity =
-        existingData.remainingQuantity ?? item.data.remainingQuantity;
+    if (existingData.quantity !== undefined) {
+      offerData.quantity = existingData.quantity;
     }
 
-    batch.update(item.ref, updatedData);
-    updatedCount++;
+    if (existingData.remainingQuantity !== undefined) {
+      offerData.remainingQuantity = existingData.remainingQuantity;
+    }
+
+    if (existingData.stock !== undefined) {
+      offerData.stock = existingData.stock;
+    }
+
+    batch.set(offerRef, offerData, { merge: true });
+    offersCount++;
   }
 
-  // Exécuter les écritures
-  if (createdCount > 0 || updatedCount > 0) {
-    await batch.commit();
+  for (const basket of merchant.surpriseBaskets) {
+    const basketRef = db
+      .collection('surpriseBaskets')
+      .doc(`${merchant.uid}_${basket.id}`);
+
+    const existingBasket = await basketRef.get();
+
+    if (
+      existingBasket.exists &&
+      existingBasket.data().demoSeed !== true
+    ) {
+      throw new Error(
+        `Le panier ${basketRef.id} existe et n'est pas identifié comme seed démo.`
+      );
+    }
+
+    const existingData = existingBasket.exists
+      ? existingBasket.data()
+      : {};
+
+    const basketData = {
+      ...basket,
+      merchantId: merchant.uid,
+      merchantUid: merchant.uid,
+      merchantName: merchant.businessName,
+      businessName: merchant.businessName,
+      isAvailable: true,
+      available: true,
+      status: 'active',
+      approvalStatus: 'approved',
+      isApproved: true,
+      demoSeed: true,
+      isDemo: true,
+      updatedAt: timestamp,
+    };
+
+    if (!existingBasket.exists) {
+      basketData.createdAt = timestamp;
+    }
+
+    if (existingData.quantity !== undefined) {
+      basketData.quantity = existingData.quantity;
+    }
+
+    if (existingData.remainingQuantity !== undefined) {
+      basketData.remainingQuantity = existingData.remainingQuantity;
+    }
+
+    if (existingData.stock !== undefined) {
+      basketData.stock = existingData.stock;
+    }
+
+    batch.set(basketRef, basketData, { merge: true });
+    basketsCount++;
   }
 
-  // Afficher le bilan
-  const totalOffers = DEMO_MERCHANTS.reduce(
-    (total, merchant) => total + (merchant.offers || []).length,
-    0
-  );
+  await batch.commit();
 
-  const totalBaskets = DEMO_MERCHANTS.reduce(
-    (total, merchant) => total + (merchant.surpriseBaskets || []).length,
-    0
-  );
+  console.log(` ${merchant.businessName} terminé`);
+  console.log(`  Offres : ${offersCount}`);
+  console.log(`  Paniers surprises : ${basketsCount}`);
 
-  console.log('======================================');
-  console.log('Synchronisation terminée avec succès.');
-  console.log('======================================');
-  console.log(`Commerçants configurés : ${DEMO_MERCHANTS.length}`);
-  console.log(`Offres classiques : ${totalOffers}`);
-  console.log(`Paniers surprises : ${totalBaskets}`);
-  console.log(`Documents vérifiés : ${existingDocuments.length}`);
-  console.log(`Nouveaux documents : ${createdCount}`);
-  console.log(`Documents mis à jour : ${updatedCount}`);
+  return {
+    businessName: merchant.businessName,
+    email: merchant.demoEmail,
+    offersCount,
+    basketsCount,
+  };
+}
+
+async function main() {
+  console.log('====================================');
+  console.log(' CampusSave - Seed Demo');
+  console.log('====================================');
+
+  const results = [];
 
   for (const merchant of DEMO_MERCHANTS) {
-    console.log(
-      `${merchant.businessName} : ${(merchant.offers || []).length} offres et ${(merchant.surpriseBaskets || []).length} paniers surprises`
-    );
+    const result = await seedMerchant(merchant);
+    results.push(result);
   }
-};
 
-importData()
-  .then(() => process.exit(0))
+  console.log('\n====================================');
+  console.log(' SEED TERMINÉ');
+  console.log('====================================');
+
+  let totalOffers = 0;
+  let totalBaskets = 0;
+
+  for (const result of results) {
+    totalOffers += result.offersCount;
+    totalBaskets += result.basketsCount;
+
+    console.log(`\n${result.businessName}`);
+    console.log(`Email : ${result.email}`);
+    console.log(`Offres : ${result.offersCount}`);
+    console.log(`Paniers surprises : ${result.basketsCount}`);
+  }
+
+  console.log('\nTotal des offres :', totalOffers);
+  console.log('Total des paniers surprises :', totalBaskets);
+
+  console.log('\nIdentifiants de démonstration :');
+
+  for (const merchant of DEMO_MERCHANTS) {
+    console.log('\n' + merchant.businessName);
+    console.log('Email :', merchant.demoEmail);
+    console.log('Mot de passe :', merchant.demoPassword);
+  }
+
+  console.log('\nTous les comptes Auth et documents Firestore ont été synchronisés.');
+}
+
+main()
+  .then(() => {
+    process.exit(0);
+  })
   .catch((error) => {
-    console.error('Erreur pendant l’importation :', error);
+    console.error('\nErreur pendant le seed :');
+    console.error(error);
     process.exit(1);
   });

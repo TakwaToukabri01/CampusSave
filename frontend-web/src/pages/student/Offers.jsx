@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Search, Store, Clock } from 'lucide-react'
 import {
@@ -17,6 +17,23 @@ const CATEGORIES = [
   'patisserie',
   'autre'
 ]
+
+// Normalise les formats de réponse API
+const extractList = (response) => {
+  if (Array.isArray(response)) return response
+  if (Array.isArray(response?.offers)) return response.offers
+  if (Array.isArray(response?.baskets)) return response.baskets
+  if (Array.isArray(response?.data)) return response.data
+  return []
+}
+
+// Garantit que chaque élément dispose d'un identifiant utilisable
+const normalizeItem = (item) => ({
+  ...item,
+  id: item.id || item.offerId || item.basketId || item._id || item.docId,
+  quantity: Number(item.quantity ?? 0),
+  remainingQuantity: Number(item.remainingQuantity ?? 0)
+})
 
 export default function Offers() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -42,75 +59,150 @@ export default function Offers() {
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const loadOffers = () => {
+  const loadOffers = useCallback(async () => {
     setLoading(true)
     setError(false)
 
-    getOffers()
-      .then(setOffers)
-      .catch(() => setError(true))
-      .finally(() => setLoading(false))
-  }
+    try {
+      const response = await getOffers()
+      const list = extractList(response).map(normalizeItem)
 
-  const loadBaskets = () => {
+      console.log('[OFFERS] Offres chargées:', list)
+
+      setOffers(list)
+    } catch (err) {
+      console.error('[OFFERS] Chargement échoué:', err)
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  const loadBaskets = useCallback(async () => {
     setBasketLoading(true)
     setBasketError(false)
 
-    getSurpriseBaskets()
-      .then(setBaskets)
-      .catch(() => setBasketError(true))
-      .finally(() => setBasketLoading(false))
-  }
+    try {
+      const response = await getSurpriseBaskets()
+      const list = extractList(response).map(normalizeItem)
+
+      console.log('[BASKETS] Paniers chargés:', list)
+
+      setBaskets(list)
+    } catch (err) {
+      console.error('[BASKETS] Chargement échoué:', err)
+      setBasketError(true)
+    } finally {
+      setBasketLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     loadOffers()
     loadBaskets()
-  }, [])
+  }, [loadOffers, loadBaskets])
 
   const shownOffers = offers.filter((o) =>
-    (!merchantId || o.merchantId === merchantId) &&
-    ((o.title || '') + ' ' + (o.businessName || '') + ' ' + (o.description || ''))
-      .toLowerCase().includes(q.toLowerCase()) &&
+    o.id &&
+    (!merchantId || String(o.merchantId) === String(merchantId)) &&
+    (
+      ((o.title || '') + ' ' + (o.businessName || '') + ' ' + (o.description || ''))
+        .toLowerCase()
+        .includes(q.toLowerCase())
+    ) &&
     (category === '' || (o.category || 'autre') === category) &&
     (maxPrice === '' || Number(o.price) <= Number(maxPrice))
   )
 
   const shownBaskets = baskets.filter((b) =>
-    (!merchantId || b.merchantId === merchantId) &&
-    ((b.title || '') + ' ' + (b.businessName || '') + ' ' + (b.description || ''))
-      .toLowerCase().includes(q.toLowerCase()) &&
+    b.id &&
+    (!merchantId || String(b.merchantId) === String(merchantId)) &&
+    (
+      ((b.title || '') + ' ' + (b.businessName || '') + ' ' + (b.description || ''))
+        .toLowerCase()
+        .includes(q.toLowerCase())
+    ) &&
     (category === '' || (b.category || 'autre') === category) &&
     (maxPrice === '' || Number(b.discountedPrice) <= Number(maxPrice))
   )
 
-  const startReserve = (type, item) => {
+  const startReserve = (type, item, available) => {
+    if (!item.id) {
+      setMsg({
+        ok: false,
+        text: 'Cette offre ne possède pas d’identifiant valide. Rechargez la page.'
+      })
+      return
+    }
+
+    if (available <= 0) {
+      setMsg({
+        ok: false,
+        text: 'Cette offre est épuisée.'
+      })
+      return
+    }
+
     setMsg(null)
     setQty(1)
     setReserving(`${type}:${item.id}`)
   }
 
-  const confirm = async (item, type) => {
+  const confirm = async (item, type, available) => {
+    if (busy) return
+
+    if (!item.id) {
+      setMsg({
+        ok: false,
+        text: 'Identifiant de l’offre manquant. Veuillez recharger la page.'
+      })
+      return
+    }
+
+    const requestedQty = Number(qty)
+
+    if (
+      !Number.isInteger(requestedQty) ||
+      requestedQty <= 0 ||
+      requestedQty > available
+    ) {
+      setMsg({
+        ok: false,
+        text: 'La quantité demandée est invalide ou indisponible.'
+      })
+      return
+    }
+
     setBusy(true)
     setMsg(null)
 
     try {
+      console.log('[RESERVATION] Élément:', item)
+      console.log('[RESERVATION] ID Firestore transmis:', item.id)
+      console.log('[RESERVATION] Quantité:', requestedQty)
+
       if (type === 'offer') {
         await createOrder({
           offerId: item.id,
-          quantity: qty
+          quantity: requestedQty
         })
 
         setOffers((list) =>
           list.map((o) =>
             o.id === item.id
-              ? { ...o, quantity: o.quantity - qty }
+              ? {
+                  ...o,
+                  quantity: Math.max(0, Number(o.quantity) - requestedQty),
+                  isAvailable:
+                    Number(o.quantity) - requestedQty > 0
+                }
               : o
           )
         )
       } else {
         await createSurpriseBasketOrder({
           basketId: item.id,
-          quantity: qty
+          quantity: requestedQty
         })
 
         setBaskets((list) =>
@@ -118,7 +210,10 @@ export default function Offers() {
             b.id === item.id
               ? {
                   ...b,
-                  remainingQuantity: Number(b.remainingQuantity) - qty
+                  remainingQuantity: Math.max(
+                    0,
+                    Number(b.remainingQuantity) - requestedQty
+                  )
                 }
               : b
           )
@@ -126,22 +221,26 @@ export default function Offers() {
       }
 
       setReserving(null)
+      setQty(1)
 
       setMsg({
         ok: true,
-        text: `Réservation confirmée : ${qty} × ${item.title}`
+        text: `Réservation créée : ${requestedQty} × ${item.title || 'Article'}. En attente de validation du commerçant.`
       })
+
     } catch (err) {
-      console.error('Erreur réservation :', err)
-      console.error('Réponse backend :', err.response?.data)
+      console.error('[RESERVATION] Erreur:', err)
+      console.error('[RESERVATION] Réponse backend:', err.response?.data)
 
       setMsg({
         ok: false,
         text:
           err.response?.data?.error ||
+          err.response?.data?.message ||
           err.message ||
           'Erreur inconnue lors de la réservation.'
       })
+
     } finally {
       setBusy(false)
     }
@@ -149,6 +248,26 @@ export default function Offers() {
 
   const renderReservation = (item, type, available, price) => {
     const reservationId = `${type}:${item.id}`
+
+    if (!item.id) {
+      return (
+        <div className="badge badge-red">
+          Identifiant d’offre invalide
+        </div>
+      )
+    }
+
+    if (available <= 0) {
+      return (
+        <button
+          className="btn btn-ghost"
+          disabled
+          style={{ justifyContent: 'center' }}
+        >
+          Épuisé
+        </button>
+      )
+    }
 
     if (reserving === reservationId) {
       return (
@@ -161,15 +280,19 @@ export default function Offers() {
               max={available}
               style={{ width: 80 }}
               value={qty}
-              onChange={(e) =>
+              disabled={busy}
+              onChange={(e) => {
+                const value = Number(e.target.value)
+
                 setQty(
                   Math.max(
                     1,
-                    Math.min(available, Number(e.target.value) || 1)
+                    Math.min(available, Number.isFinite(value) ? value : 1)
                   )
                 )
-              }
+              }}
             />
+
             <span className="stat-label">
               Total : <b>{(price * qty).toFixed(2)} DT</b>
             </span>
@@ -179,16 +302,19 @@ export default function Offers() {
             <button
               className="btn btn-primary"
               style={{ flex: 1, justifyContent: 'center' }}
-              disabled={busy}
-              onClick={() => confirm(item, type)}
+              disabled={busy || qty < 1 || qty > available}
+              onClick={() => confirm(item, type, available)}
             >
-              {busy ? '...' : 'Confirmer'}
+              {busy ? 'Réservation...' : 'Confirmer'}
             </button>
 
             <button
               className="btn btn-ghost"
               disabled={busy}
-              onClick={() => setReserving(null)}
+              onClick={() => {
+                setReserving(null)
+                setQty(1)
+              }}
             >
               Annuler
             </button>
@@ -201,8 +327,8 @@ export default function Offers() {
       <button
         className="btn btn-primary"
         style={{ justifyContent: 'center' }}
-        disabled={available <= 0}
-        onClick={() => startReserve(type, item)}
+        disabled={busy}
+        onClick={() => startReserve(type, item, available)}
       >
         Réserver
       </button>
@@ -210,7 +336,9 @@ export default function Offers() {
   }
 
   const renderOffers = () => {
-    if (loading) return <div className="card">Chargement des offres...</div>
+    if (loading) {
+      return <div className="card">Chargement des offres...</div>
+    }
 
     if (error) {
       return (
@@ -218,6 +346,7 @@ export default function Offers() {
           <div className="badge badge-red">
             Impossible de joindre le serveur.
           </div>
+
           <button className="btn btn-primary" onClick={loadOffers}>
             Réessayer
           </button>
@@ -226,24 +355,36 @@ export default function Offers() {
     }
 
     if (shownOffers.length === 0) {
-      return <div className="card">Aucune offre trouvée pour ce commerce.</div>
+      return (
+        <div className="card">
+          Aucune offre trouvée pour ces critères.
+        </div>
+      )
     }
 
     return (
       <div
         className="grid"
-        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}
+        style={{
+          gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))'
+        }}
       >
         {shownOffers.map((o) => {
-          const off = Math.round((1 - o.price / o.originalPrice) * 100)
-          const available = Number(o.quantity) || 0
+          const originalPrice = Number(o.originalPrice)
+          const price = Number(o.price)
+          const off =
+            originalPrice > 0
+              ? Math.round((1 - price / originalPrice) * 100)
+              : 0
+
+          const available = Math.max(0, Number(o.quantity) || 0)
 
           return (
             <div className="card stat-card" key={o.id}>
               {o.imageUrl && (
                 <img
                   src={o.imageUrl}
-                  alt={o.title}
+                  alt={o.title || 'Offre'}
                   style={{
                     width: '100%',
                     height: 140,
@@ -255,8 +396,16 @@ export default function Offers() {
 
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span className="badge badge-orange">-{off}%</span>
-                <span className={'badge ' + (available > 0 ? 'badge-green' : 'badge-red')}>
-                  {available > 0 ? `${available} restant(s)` : 'Épuisé'}
+
+                <span
+                  className={
+                    'badge ' +
+                    (available > 0 ? 'badge-green' : 'badge-red')
+                  }
+                >
+                  {available > 0
+                    ? `${available} restant(s)`
+                    : 'Épuisé'}
                 </span>
               </div>
 
@@ -264,18 +413,22 @@ export default function Offers() {
 
               <div className="stat-label" style={{ display: 'flex', gap: 6 }}>
                 <Store size={15} />
-                {o.businessName} · {o.category || 'autre'}
+                {o.businessName || 'Commerce'} · {o.category || 'autre'}
               </div>
 
               <div>
-                <span style={{
-                  fontSize: '1.6rem',
-                  fontWeight: 800,
-                  color: 'var(--primary)'
-                }}>
-                  {o.price} DT
+                <span
+                  style={{
+                    fontSize: '1.6rem',
+                    fontWeight: 800,
+                    color: 'var(--primary)'
+                  }}
+                >
+                  {price.toFixed(2)} DT
                 </span>{' '}
-                <s className="stat-label">{o.originalPrice} DT</s>
+                <s className="stat-label">
+                  {originalPrice.toFixed(2)} DT
+                </s>
               </div>
 
               {o.pickupStart && o.pickupEnd && (
@@ -291,7 +444,7 @@ export default function Offers() {
                 </div>
               )}
 
-              {renderReservation(o, 'offer', available, Number(o.price))}
+              {renderReservation(o, 'offer', available, price)}
             </div>
           )
         })}
@@ -310,6 +463,7 @@ export default function Offers() {
           <div className="badge badge-red">
             Impossible de récupérer les paniers surprises.
           </div>
+
           <button className="btn btn-primary" onClick={loadBaskets}>
             Réessayer
           </button>
@@ -318,27 +472,40 @@ export default function Offers() {
     }
 
     if (shownBaskets.length === 0) {
-      return <div className="card">Aucun panier surprise disponible pour ce commerce.</div>
+      return (
+        <div className="card">
+          Aucun panier surprise disponible pour ces critères.
+        </div>
+      )
     }
 
     return (
       <div
         className="grid"
-        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}
+        style={{
+          gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))'
+        }}
       >
         {shownBaskets.map((b) => {
-          const off = Math.round(
-            (1 - b.discountedPrice / b.originalPrice) * 100
-          )
+          const originalPrice = Number(b.originalPrice)
+          const price = Number(b.discountedPrice)
 
-          const available = Number(b.remainingQuantity) || 0
+          const off =
+            originalPrice > 0
+              ? Math.round((1 - price / originalPrice) * 100)
+              : 0
+
+          const available = Math.max(
+            0,
+            Number(b.remainingQuantity) || 0
+          )
 
           return (
             <div className="card stat-card" key={b.id}>
               {b.imageUrl && (
                 <img
                   src={b.imageUrl}
-                  alt={b.title}
+                  alt={b.title || 'Panier surprise'}
                   style={{
                     width: '100%',
                     height: 140,
@@ -350,8 +517,16 @@ export default function Offers() {
 
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span className="badge badge-orange">-{off}%</span>
-                <span className={'badge ' + (available > 0 ? 'badge-green' : 'badge-red')}>
-                  {available > 0 ? `${available} restant(s)` : 'Épuisé'}
+
+                <span
+                  className={
+                    'badge ' +
+                    (available > 0 ? 'badge-green' : 'badge-red')
+                  }
+                >
+                  {available > 0
+                    ? `${available} restant(s)`
+                    : 'Épuisé'}
                 </span>
               </div>
 
@@ -363,18 +538,22 @@ export default function Offers() {
 
               <div className="stat-label" style={{ display: 'flex', gap: 6 }}>
                 <Store size={15} />
-                {b.businessName} · {b.category || 'autre'}
+                {b.businessName || 'Commerce'} · {b.category || 'autre'}
               </div>
 
               <div>
-                <span style={{
-                  fontSize: '1.6rem',
-                  fontWeight: 800,
-                  color: 'var(--primary)'
-                }}>
-                  {b.discountedPrice} DT
+                <span
+                  style={{
+                    fontSize: '1.6rem',
+                    fontWeight: 800,
+                    color: 'var(--primary)'
+                  }}
+                >
+                  {price.toFixed(2)} DT
                 </span>{' '}
-                <s className="stat-label">{b.originalPrice} DT</s>
+                <s className="stat-label">
+                  {originalPrice.toFixed(2)} DT
+                </s>
               </div>
 
               {b.pickupStart && b.pickupEnd && (
@@ -388,7 +567,7 @@ export default function Offers() {
                 b,
                 'basket',
                 available,
-                Number(b.discountedPrice)
+                price
               )}
             </div>
           )
@@ -397,16 +576,22 @@ export default function Offers() {
     )
   }
 
-  const currentCount = activeTab === 'offers'
-    ? shownOffers.length
-    : shownBaskets.length
+  const currentCount =
+    activeTab === 'offers'
+      ? shownOffers.length
+      : shownBaskets.length
 
   return (
     <>
       <div className="page-header">
         <div>
-          <h1>{merchantId ? 'Offres du commerce sélectionné' : 'Offres du moment'}</h1>
-          <p>{currentCount} élément(s) disponible(s)</p>
+          <h1>
+            {merchantId
+              ? 'Offres du commerce sélectionné'
+              : 'Offres du moment'}
+          </h1>
+
+          <p>{currentCount} élément(s)</p>
         </div>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -420,6 +605,7 @@ export default function Offers() {
                 color: 'var(--muted)'
               }}
             />
+
             <input
               className="input"
               style={{ paddingLeft: 40, width: 240 }}
@@ -436,8 +622,11 @@ export default function Offers() {
             onChange={(e) => setCategory(e.target.value)}
           >
             <option value="">Toutes catégories</option>
+
             {CATEGORIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
+              <option key={c} value={c}>
+                {c}
+              </option>
             ))}
           </select>
 
@@ -464,7 +653,9 @@ export default function Offers() {
             marginBottom: 20
           }}
         >
-          <span>Vous consultez les offres de ce commerce uniquement.</span>
+          <span>
+            Vous consultez les offres de ce commerce uniquement.
+          </span>
 
           <button
             className="btn btn-ghost"
@@ -508,7 +699,9 @@ export default function Offers() {
         </div>
       )}
 
-      {activeTab === 'offers' ? renderOffers() : renderBaskets()}
+      {activeTab === 'offers'
+        ? renderOffers()
+        : renderBaskets()}
     </>
   )
 }

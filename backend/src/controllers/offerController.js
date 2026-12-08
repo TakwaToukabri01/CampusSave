@@ -12,18 +12,29 @@ const CATEGORIES = [
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-
+// Récupérer les offres disponibles
 const getOffers = async (req, res) => {
   try {
-    const snapshot = await db.collection('offers')
-      .where('status', '==', 'approved')
-      .where('isAvailable', '==', true)
-      .get();
+    const snapshot = await db.collection('offers').get();
 
-    const offers = snapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    }));
+    const offers = snapshot.docs
+      .map(doc => ({
+        ...doc.data(),
+        // Toujours transmettre l'identifiant réel du document Firestore
+        id: doc.id
+      }))
+      .filter(offer => {
+        const approved =
+          offer.status === 'approved' ||
+          offer.approvalStatus === 'approved' ||
+          offer.isApproved === true;
+
+        const available =
+          offer.isAvailable === true ||
+          offer.available === true;
+
+        return approved && available;
+      });
 
     return res.status(200).json(offers);
   } catch (error) {
@@ -35,7 +46,7 @@ const getOffers = async (req, res) => {
   }
 };
 
-
+// Récupérer une offre par son ID Firestore
 const getOfferById = async (req, res) => {
   try {
     const offerDoc = await db.collection('offers')
@@ -50,15 +61,24 @@ const getOfferById = async (req, res) => {
 
     const offer = offerDoc.data();
 
-    if (offer.status !== 'approved' || !offer.isAvailable) {
+    const approved =
+      offer.status === 'approved' ||
+      offer.approvalStatus === 'approved' ||
+      offer.isApproved === true;
+
+    const available =
+      offer.isAvailable === true ||
+      offer.available === true;
+
+    if (!approved || !available) {
       return res.status(404).json({
         error: 'Offre introuvable.'
       });
     }
 
     return res.status(200).json({
-      id: offerDoc.id,
-      ...offer
+      ...offer,
+      id: offerDoc.id
     });
   } catch (error) {
     console.error('Erreur getOfferById :', error);
@@ -69,7 +89,7 @@ const getOfferById = async (req, res) => {
   }
 };
 
-
+// Créer une offre
 const createOffer = async (req, res) => {
   try {
     const {
@@ -85,7 +105,6 @@ const createOffer = async (req, res) => {
       pickupEnd
     } = req.body;
 
-
     if (
       !title ||
       price === undefined ||
@@ -96,7 +115,6 @@ const createOffer = async (req, res) => {
         error: 'Informations obligatoires manquantes.'
       });
     }
-
 
     if (
       !Number.isFinite(Number(price)) ||
@@ -111,13 +129,11 @@ const createOffer = async (req, res) => {
       });
     }
 
-
     if (category && !CATEGORIES.includes(category)) {
       return res.status(400).json({
         error: 'Catégorie invalide.'
       });
     }
-
 
     if (pickupStart && !TIME_RE.test(pickupStart)) {
       return res.status(400).json({
@@ -137,7 +153,6 @@ const createOffer = async (req, res) => {
       });
     }
 
-
     const merchantDoc = await db.collection('merchants')
       .doc(req.user.uid)
       .get();
@@ -150,7 +165,6 @@ const createOffer = async (req, res) => {
         error: 'Commerce non approuvé.'
       });
     }
-
 
     const offerData = {
       merchantId: req.user.uid,
@@ -165,11 +179,8 @@ const createOffer = async (req, res) => {
       imageUrl: imageUrl || '',
       pickupStart: pickupStart || null,
       pickupEnd: pickupEnd || null,
-
-
       status: 'approved',
       isAvailable: Number(quantity) > 0,
-
       createdAt: new Date().toISOString()
     };
 
@@ -179,7 +190,6 @@ const createOffer = async (req, res) => {
       message: 'Offre publiée avec succès.',
       offerId: offerRef.id
     });
-
   } catch (error) {
     console.error('Erreur createOffer :', error);
 
@@ -189,7 +199,7 @@ const createOffer = async (req, res) => {
   }
 };
 
-
+// Modifier une offre
 const updateOffer = async (req, res) => {
   try {
     const {
@@ -224,28 +234,22 @@ const updateOffer = async (req, res) => {
 
     const updates = {};
 
-
     if (title !== undefined) {
       if (!String(title).trim()) {
         return res.status(400).json({
           error: 'Titre invalide.'
         });
       }
-
       updates.title = String(title).trim();
     }
 
-    if (description !== undefined) {
-      updates.description = description;
-    }
+    if (description !== undefined) updates.description = description;
 
     if (expirationDate !== undefined) {
       updates.expirationDate = expirationDate || null;
     }
 
-    if (imageUrl !== undefined) {
-      updates.imageUrl = imageUrl || '';
-    }
+    if (imageUrl !== undefined) updates.imageUrl = imageUrl || '';
 
     if (category !== undefined) {
       if (!CATEGORIES.includes(category)) {
@@ -253,10 +257,8 @@ const updateOffer = async (req, res) => {
           error: 'Catégorie invalide.'
         });
       }
-
       updates.category = category;
     }
-
 
     if (pickupStart !== undefined) {
       if (pickupStart && !TIME_RE.test(pickupStart)) {
@@ -264,7 +266,6 @@ const updateOffer = async (req, res) => {
           error: 'Heure de début invalide.'
         });
       }
-
       updates.pickupStart = pickupStart || null;
     }
 
@@ -274,7 +275,6 @@ const updateOffer = async (req, res) => {
           error: 'Heure de fin invalide.'
         });
       }
-
       updates.pickupEnd = pickupEnd || null;
     }
 
@@ -292,17 +292,14 @@ const updateOffer = async (req, res) => {
       });
     }
 
-
     if (price !== undefined) {
       if (!Number.isFinite(Number(price)) || Number(price) < 0) {
         return res.status(400).json({
           error: 'Prix invalide.'
         });
       }
-
       updates.price = Number(price);
     }
-
 
     if (originalPrice !== undefined) {
       if (
@@ -313,7 +310,6 @@ const updateOffer = async (req, res) => {
           error: 'Prix original invalide.'
         });
       }
-
       updates.originalPrice = Number(originalPrice);
     }
 
@@ -331,7 +327,6 @@ const updateOffer = async (req, res) => {
       });
     }
 
-
     if (quantity !== undefined) {
       if (
         !Number.isInteger(Number(quantity)) ||
@@ -343,8 +338,7 @@ const updateOffer = async (req, res) => {
       }
 
       updates.quantity = Number(quantity);
-      updates.isAvailable =
-        offer.status === 'approved' && Number(quantity) > 0;
+      updates.isAvailable = Number(quantity) > 0;
     }
 
     await offerRef.update(updates);
@@ -352,7 +346,6 @@ const updateOffer = async (req, res) => {
     return res.status(200).json({
       message: 'Offre modifiée avec succès.'
     });
-
   } catch (error) {
     console.error('Erreur updateOffer :', error);
 
@@ -362,7 +355,7 @@ const updateOffer = async (req, res) => {
   }
 };
 
-
+// Supprimer une offre
 const deleteOffer = async (req, res) => {
   try {
     const offerRef = db.collection('offers').doc(req.params.id);
@@ -385,7 +378,6 @@ const deleteOffer = async (req, res) => {
     return res.status(200).json({
       message: 'Offre supprimée avec succès.'
     });
-
   } catch (error) {
     console.error('Erreur deleteOffer :', error);
 

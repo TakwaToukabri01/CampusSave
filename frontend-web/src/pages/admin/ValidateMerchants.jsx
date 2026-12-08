@@ -21,7 +21,7 @@ export default function ValidateMerchants() {
         const merchants = users
           .filter((u) => u.role === 'merchant' || u.approvalStatus)
           .map((u) => ({
-            uid: u.uid,
+            uid: u.uid || u.id,
             shop: u.businessName || u.name || u.email,
             owner: u.name || u.email,
             status: u.approvalStatus || (u.status === 'pending' ? 'pending' : 'approved'),

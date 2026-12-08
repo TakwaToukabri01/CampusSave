@@ -165,7 +165,11 @@ export default function MyOrders() {
           )
         )
 
-        window.open(result.payUrl, '_blank', 'noopener,noreferrer')
+        window.location.href = result.payUrl
+      } else {
+        setActionError(
+          'Aucune URL de paiement reçue. Veuillez réessayer.'
+        )
       }
     } catch (err) {
       console.error(err)

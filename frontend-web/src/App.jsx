@@ -18,6 +18,7 @@ import MyOffers from './pages/merchant/MyOffers'
 import MerchantOrders from './pages/merchant/MerchantOrders'
 import MerchantDashboard from './pages/merchant/MerchantDashboard'
 import Profile from './pages/Profile'
+import PaymentSuccess from './pages/student/PaymentSuccess'
 
 const studentLinks = [
   { to: '/student', label: 'Offres', icon: Search, end: true },
@@ -40,6 +41,15 @@ export default function App() {
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+
+      <Route
+        path="/payment/success"
+        element={
+          <ProtectedRoute role="student">
+            <PaymentSuccess />
+          </ProtectedRoute>
+        }
+      />
 
       <Route path="/admin" element={<ProtectedRoute role="admin"><AdminLayout /></ProtectedRoute>}>
         <Route index element={<Dashboard />} />

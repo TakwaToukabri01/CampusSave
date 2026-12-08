@@ -2,6 +2,7 @@
 const { db } = require('../config/firebase');
 const qrTokenService = require('../services/qrTokenService');
 const notificationService = require('../services/notificationService');
+const emailService = require('../services/emailService');
 
 const COLLECTIONS = {
   classic: 'orders',
@@ -16,6 +17,7 @@ const handle = (res, next, err) =>
     ? res.status(err.status).json({ message: err.message })
     : next(err);
 
+// Génération du QR code étudiant
 exports.getOrderQr = async (req, res, next) => {
   try {
     const orderType = req.query.orderType || 'classic';
@@ -54,14 +56,14 @@ exports.getOrderQr = async (req, res, next) => {
     const { token, qrImage } =
       await qrTokenService.generateOrderQr(snap.id, orderType);
 
-    res.json({ token, qrImage, orderType });
+    return res.json({ token, qrImage, orderType });
   } catch (err) {
-    handle(res, next, err);
+    return handle(res, next, err);
   }
 };
 
 // POST /api/qr/validate
-// Commerçant : scanner et valider la récupération
+// Validation de récupération par le commerçant
 exports.validateQr = async (req, res, next) => {
   try {
     const decoded = qrTokenService.verifyToken(req.body.token);
@@ -77,8 +79,10 @@ exports.validateQr = async (req, res, next) => {
       throw httpError(400, 'Type de commande invalide');
     }
 
+    const orderRef = db.collection(collection).doc(orderId);
+
+    // Transaction : récupération et points attribués une seule fois
     const result = await db.runTransaction(async (tx) => {
-      const orderRef = db.collection(collection).doc(orderId);
       const snap = await tx.get(orderRef);
 
       if (!snap.exists) {
@@ -114,10 +118,12 @@ exports.validateQr = async (req, res, next) => {
 
       const pointsEarned = Number(order.quantity) * 10;
 
+      let student = null;
+
       if (studentSnap.exists) {
-        const currentPoints = Number(
-          studentSnap.data().ecoPoints || 0
-        );
+        student = studentSnap.data();
+
+        const currentPoints = Number(student.ecoPoints || 0);
 
         tx.update(studentRef, {
           ecoPoints: currentPoints + pointsEarned,
@@ -128,30 +134,118 @@ exports.validateQr = async (req, res, next) => {
         status: 'completed',
         completedAt: new Date().toISOString(),
         ecoPointsEarned: pointsEarned,
+        ecoPointsEmailStatus: 'pending',
+        ecoPointsEmailSentAt: null,
+        ecoPointsEmailError: null,
       });
 
       return {
         order,
+        student,
         pointsEarned,
       };
     });
 
-
+    // Notification push étudiant
     notificationService
       .sendToUser({
         uid: result.order.studentId,
         title: 'Commande récupérée',
-        body: "Merci d'avoir sauvé de la nourriture !",
+        body: `Votre commande a été récupérée. Vous avez gagné ${result.pointsEarned} points écologiques.`,
         data: {
           orderId,
           orderType,
         },
       })
-      .catch((e) =>
-        console.error('Notification échouée :', e.message)
-      );
+      .catch((error) => {
+        console.error(
+          '[CampusSave] Notification échouée:',
+          error.message
+        );
+      });
 
-    res.json({
+    // Réservation atomique de l'envoi de l'email
+    let shouldSendEmail = false;
+
+    await db.runTransaction(async (tx) => {
+      const freshSnap = await tx.get(orderRef);
+
+      if (!freshSnap.exists) {
+        return;
+      }
+
+      const freshOrder = freshSnap.data();
+
+      if (freshOrder.ecoPointsEmailStatus !== 'pending') {
+        return;
+      }
+
+      tx.update(orderRef, {
+        ecoPointsEmailStatus: 'sending',
+        ecoPointsEmailAttemptedAt: new Date().toISOString(),
+      });
+
+      shouldSendEmail = true;
+    });
+
+    // Envoi de l'email étudiant
+    if (shouldSendEmail) {
+      const studentEmail =
+        result.student?.email ||
+        result.order.studentEmail;
+
+      const studentName =
+        result.student?.displayName ||
+        result.student?.name ||
+        result.order.studentName ||
+        '';
+
+      const businessName =
+        result.order.businessName ||
+        result.order.merchantName ||
+        '';
+
+      try {
+        if (!studentEmail) {
+          throw new Error('Adresse email étudiant introuvable');
+        }
+
+        await emailService.sendEcoPointsEarnedEmail({
+          to: studentEmail,
+          studentName,
+          pointsEarned: result.pointsEarned,
+          businessName,
+        });
+
+        await orderRef.update({
+          ecoPointsEmailStatus: 'sent',
+          ecoPointsEmailSentAt: new Date().toISOString(),
+          ecoPointsEmailError: null,
+        });
+
+        console.log(
+          '[CampusSave] Email de points écologiques envoyé.'
+        );
+      } catch (error) {
+        console.error(
+          '[CampusSave] Échec email points écologiques:',
+          error.message
+        );
+
+        await orderRef.update({
+          ecoPointsEmailStatus: 'failed',
+          ecoPointsEmailError: error.message,
+          ecoPointsEmailFailedAt: new Date().toISOString(),
+        }).catch((updateError) => {
+          console.error(
+            '[CampusSave] Erreur sauvegarde statut email:',
+            updateError.message
+          );
+        });
+      }
+    }
+
+    return res.json({
       message: 'Récupération validée avec succès',
       orderId,
       orderType,
@@ -159,6 +253,6 @@ exports.validateQr = async (req, res, next) => {
       ecoPointsEarned: result.pointsEarned,
     });
   } catch (err) {
-    handle(res, next, err);
+    return handle(res, next, err);
   }
 };

@@ -76,6 +76,7 @@ export default function MyOffers() {
   const [basketLoadError, setBasketLoadError] = useState('')
   const [basketLoading, setBasketLoading] = useState(false)
 
+  
   const load = async () => {
     if (!user?.uid) return
 
@@ -84,20 +85,43 @@ export default function MyOffers() {
 
       const response = await getOffers()
 
+      // Prendre en charge les formats de réponse possibles
       const all = Array.isArray(response)
         ? response
         : Array.isArray(response?.offers)
           ? response.offers
-          : []
+          : Array.isArray(response?.data)
+            ? response.data
+            : Array.isArray(response?.data?.offers)
+              ? response.data.offers
+              : Array.isArray(response?.data?.data)
+                ? response.data.data
+                : []
 
-      setOffers(all.filter(offer => offer.merchantId === user.uid))
+      console.log('UID du marchand connecté:', user.uid)
+      console.log('Nombre total d’offres reçues:', all.length)
+
+      const myOffers = all.filter(offer =>
+        String(offer.merchantId || offer.merchantUid || offer.uid || '') ===
+        String(user.uid)
+      )
+
+      console.log('Mes offres:', myOffers)
+
+      setOffers(myOffers)
     } catch (err) {
+      console.error('Erreur chargement offres:', err)
+
       setLoadError(
         err.response?.data?.error ||
+        err.message ||
         'Impossible de charger les offres.'
       )
+
+      setOffers([])
     }
   }
+
 
   const loadBaskets = async () => {
     if (!user?.uid) return
